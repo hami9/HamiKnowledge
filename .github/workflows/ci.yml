@@ -82,7 +82,7 @@ jobs:
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8000/healthz
           curl --fail --silent --show-error http://127.0.0.1:8000/ --output /tmp/hamiknowledge-index.html
-          rg --quiet 'id="results-viewport"' /tmp/hamiknowledge-index.html
+          grep -Fq 'id="results-viewport"' /tmp/hamiknowledge-index.html
           test "$(curl --fail --silent --show-error http://127.0.0.1:8000/v1/workspaces)" = '[]'
 
       - name: Stop Demo

@@ -137,7 +137,7 @@ To observe and evaluate all key capabilities in order:
 
 | Time | Demonstration Step | Expected Evidence |
 | :--- | :--- | :--- |
-| **0:00–0:50** | Create a workspace and upload a Markdown document in the dashboard | The document appears in the workspace list with its final status. |
+| **0:00–0:50** | Create a workspace and upload a Markdown document in the dashboard | The document appears in the workspace list. |
 | **0:50–1:40** | Ask an English or Persian question (e.g. *What does the phase of a Pod represent?*) | Grounded answer with clickable `[chk_...]` citation pills opening source excerpts at exact character offsets. |
 | **1:40–2:15** | Ask an unanswerable question (e.g. *How to configure quantum warp drives on Kubernetes?*) | Explicit calibrated abstention badge; zero hallucinated claims or citations. |
 | **2:15–2:50** | Switch workspace or delete a document and re-query | Immediate revocation; document disappears from search candidates, cache is invalidated, and query abstains. |
