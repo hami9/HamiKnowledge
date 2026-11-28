@@ -13,7 +13,7 @@ COPY retrieval/ ./retrieval/
 COPY agent/ ./agent/
 RUN pip install --no-cache-dir .
 
-USER appuser
+USER 10000:10001
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
