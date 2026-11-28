@@ -24,7 +24,12 @@ from apps.api.schemas import (
 )
 from db.memory_store import MemoryStore
 from db.models import Document
-from ingestion.service import FileValidationError, IngestionService, ScannedDocumentError
+from ingestion.service import (
+    MAX_FILE_BYTES,
+    FileValidationError,
+    IngestionService,
+    ScannedDocumentError,
+)
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/documents", tags=["documents"])
 StoreDep = Annotated[MemoryStore, Depends(get_store)]
@@ -65,7 +70,7 @@ async def upload_document(
         )
 
     # 2. Read content bytes
-    content_bytes = await file.read()
+    content_bytes = await file.read(MAX_FILE_BYTES + 1)
     filename = file.filename or "uploaded.md"
     content_type = file.content_type or "text/markdown"
 
@@ -202,7 +207,7 @@ async def reindex_document(
             detail=f"Document {document_id} not found in workspace",
         )
 
-    content_bytes = await file.read()
+    content_bytes = await file.read(MAX_FILE_BYTES + 1)
     try:
         updated = service.reindex_document(
             workspace_id=workspace_id,

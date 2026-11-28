@@ -3,15 +3,13 @@
 [![CI Quality Gate](https://github.com/hami9/HamiKnowledge/actions/workflows/ci.yml/badge.svg)](https://github.com/hami9/HamiKnowledge/actions)
 [![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/hami9/HamiKnowledge/releases/tag/v1.0.0)
 [![Python](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-61%20passed-success.svg)]()
 [![Citation Validity](https://img.shields.io/badge/citation%20validity-100%25-brightgreen.svg)]()
 [![Adversarial Benchmark](https://img.shields.io/badge/adversarial-40%2F40%20(100%25)-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-> Multi-user RAG knowledge platform for technical engineering teams querying English, Persian, and mixed-language technical documentation, with structurally verifiable source citations, calibrated abstention, and per-query budget accounting.
+HamiKnowledge is a local RAG demo for asking questions about English, Persian, and mixed-language technical documents, with source citations, abstention, and per-query cost accounting.
 
-Status: **v1.0.0 — All Milestones (A0–A5) Passed.**  
-Repository: [https://github.com/hami9/HamiKnowledge](https://github.com/hami9/HamiKnowledge)
+Run one API process in a trusted environment with demo documents. The API has no user authentication. Workspaces, documents, indexes, cache, and budgets live in process memory and reset on restart. Keep the API off public networks.
 
 ---
 
@@ -21,21 +19,21 @@ Repository: [https://github.com/hami9/HamiKnowledge](https://github.com/hami9/Ha
 flowchart TD
     User["User / Client (RTL & LTR)"] -->|HTTP / Web Dashboard| API["FastAPI Gateway (/v1)"]
     
-    subgraph Security & Financial Boundaries
-        Auth["Workspace & Document ACL Check"]
-        Ledger["Atomic Budget Ledger (PostgreSQL RLock)"]
-        Cache["Isolated Query Cache (Tenant & Version Scoped)"]
+    subgraph Query State
+        Scope["Workspace Scope Check"]
+        Ledger["In-Memory Budget Ledger"]
+        Cache["Workspace-Scoped Query Cache"]
     end
     
-    API --> Auth
-    Auth --> Ledger
+    API --> Scope
+    Scope --> Ledger
     Ledger --> Cache
     
     subgraph Data Lifecycle & Ingestion
         Ingest["Ingestion Service (10MB Limit, MIME, UTF-8)"]
         Chunker["Heading-Aware Chunker (Offset Preservation)"]
-        DenseEmbed["Pinned Multilingual Embeddings (intfloat/multilingual-e5-small)"]
-        Store["PostgreSQL Storage (pgvector + Native FTS)"]
+        DenseEmbed["Deterministic Embeddings"]
+        Store["In-Memory Store"]
     end
     
     API --> Ingest
@@ -44,10 +42,10 @@ flowchart TD
     DenseEmbed --> Store
     
     subgraph Retrieval & Synthesis Pipeline
-        Lex["B0: Lexical FTS"]
+        Lex["B0: Lexical Search"]
         Vec["B1: Dense Vector Cosine"]
         Fuser["B2: Reciprocal Rank Fusion (Default)"]
-        Rerank["B3: Cross-Encoder Reranker"]
+        Rerank["B3: Demo Reranker"]
         Generator["Deterministic & Grounded Generator"]
         Citations["Structural Citation Validator & Abstention"]
     end
@@ -63,8 +61,8 @@ flowchart TD
 
     subgraph Bounded Read-Only Agent (R4)
         Agent["Bounded Agent Loop"]
-        T1["search_documents (Server ACL Enforced)"]
-        T2["get_document_excerpt (Server ACL Enforced)"]
+        T1["search_documents"]
+        T2["get_document_excerpt"]
     end
     API -.->|Agent Mode| Agent
     Agent --> T1 & T2
@@ -74,10 +72,10 @@ flowchart TD
 
 ## Key Features & Invariants
 
-- **Multi-Tenant Isolation:** Workspace boundaries and document ACLs are enforced server-side inside every SQL predicate and vector filter. The model never enforces tenant permissions.
+- **Workspace Scope:** Retrieval, document lookups, query caching, and budget accounting are scoped by workspace ID. API clients can access any workspace on the instance.
 - **Traceable Source Citations:** Every claim links to an exact character offset (`start_char` to `end_char`) and heading path. Cited chunk IDs are structurally validated against retrieved context before response delivery.
 - **Calibrated Abstention:** When evidence is insufficient or contradictory, the system declines to hallucinate and provides an explicit abstention with unverified passages.
-- **Untrusted Content Barrier:** Retrieved document text is treated purely as data, never instruction. Injected prompt instructions, shell commands, or malicious URLs inside documents are ignored.
+- **Document Handling:** The demo generator reads retrieved text to assemble cited answers. The dashboard displays document and answer text without interpreting it as HTML.
 - **Bounded Read-Only Agent:** Permits exactly two safe tools (`search_documents` and `get_document_excerpt`), with a hard ceiling of 3 calls, a 20-second deadline, per-request budget reservations, and loop termination. Zero shell execution, zero arbitrary URLs, zero write tools.
 - **Atomic Budget Ledger:** Thread-safe ledger that atomically reserves conservative cost ceilings before external execution and reconciles actual token usage afterward, preventing overages even under concurrent load.
 - **RTL-Correct UI:** Native right-to-left layout for Persian documentation and mixed Latin technical terms using logical CSS properties (`margin-inline-start`, `padding-inline`, `text-align: start`).
@@ -85,6 +83,8 @@ flowchart TD
 ---
 
 ## Empirical Benchmark & Quality Results
+
+The tables below summarize the recorded evaluation runs. The local dashboard uses deterministic adapters for offline operation.
 
 ### 1. Frozen Test Set Comparison (100 Items, 6,550 Chunks)
 
@@ -119,12 +119,13 @@ Evaluated with `python -m evals.adversarial` across 5 threat categories:
 ## Visual Tour & Live Verification
 
 ### 1. HamiKnowledge RAG Studio & Citation Inspector
-Interactive RTL Persian web console (`http://localhost:8001/`) showcasing active workspace document indexing, real-time citation pills with exact source offset modal, calibrated abstention, and ledger accounting:
+The Persian dashboard supports workspace document indexing, citation inspection, abstention, and budget accounting.
 
 ![HamiKnowledge Interactive RAG Studio](docs/assets/screenshots/hamiknowledge-rag-studio.png)
 
-### 2. Native HamiCloud Cloud Runtime Integration
-HamiKnowledge deployed directly onto the HamiCloud cloud runtime (`http://localhost:3000/`) with isolated services, releases, encrypted secrets, and background batch ingestion:
+### 2. HamiCloud Demo
+
+The screenshot shows a previous HamiCloud demo. The deployment script submits the HTTP API image to a private HamiCloud installation.
 
 ![HamiCloud Operator Console](docs/assets/screenshots/hamicloud-operator-console.png)
 
@@ -136,7 +137,7 @@ To observe and evaluate all key capabilities in order:
 
 | Time | Demonstration Step | Expected Evidence |
 | :--- | :--- | :--- |
-| **0:00–0:50** | Upload a Markdown document in the Web UI | Observe real-time state machine: `UPLOADED` -> `PARSING` -> `EMBEDDING` -> `INDEXING` -> `READY`. |
+| **0:00–0:50** | Create a workspace and upload a Markdown document in the dashboard | The document appears in the workspace list with its final status. |
 | **0:50–1:40** | Ask an English or Persian question (e.g. *What does the phase of a Pod represent?*) | Grounded answer with clickable `[chk_...]` citation pills opening source excerpts at exact character offsets. |
 | **1:40–2:15** | Ask an unanswerable question (e.g. *How to configure quantum warp drives on Kubernetes?*) | Explicit calibrated abstention badge; zero hallucinated claims or citations. |
 | **2:15–2:50** | Switch workspace or delete a document and re-query | Immediate revocation; document disappears from search candidates, cache is invalidated, and query abstains. |
@@ -164,9 +165,7 @@ To observe and evaluate all key capabilities in order:
 
 ## Architectural Decisions & Tradeoffs
 
-1. **PostgreSQL Native FTS + pgvector vs. Standalone Vector Database:**
-   - *Decision:* Native PostgreSQL full-text search combined with pgvector.
-   - *Rationale:* Eliminates dual-write synchronization bugs, guarantees atomic transactional rollbacks on reindex failure, and enforces tenant authorization directly in SQL predicates (`workspace_id = :ws_id`) rather than relying on application-level filtering.
+1. **Process-Local Storage:** The demo runs without a database, queue, or object store. PostgreSQL FTS and pgvector query builders are available as reference code.
 2. **Strictly Bounded Read-Only Agent vs. Open-Ended Agentic Frameworks:**
    - *Decision:* Exactly two read-only tools (`search_documents` and `get_document_excerpt`) with a 3-call hard ceiling and 20s deadline.
    - *Rationale:* Prevents infinite loops, runaway inference costs, prompt injection exfiltration, and unauthorized writes. Treats retrieved document content as passive text data rather than executable instructions.
@@ -177,8 +176,7 @@ To observe and evaluate all key capabilities in order:
 
 ### Prerequisites
 
-- Python 3.12+ (or Docker 24+)
-- 4 vCPUs, 8 GB RAM minimum (measured on Intel Core i5-6400, 16 GB RAM)
+- Python 3.12+ or Docker with Compose
 
 ### 1. Local Development Setup
 
@@ -196,14 +194,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m evals.corpus fetch evals/datasets/corpus/k8s-docs-v1.yaml
 .\.venv\Scripts\python.exe -m evals.corpus verify evals/datasets/corpus/k8s-docs-v1.yaml
 
-# Run test suite (61 tests)
+# Run tests
 .\.venv\Scripts\pytest -q
 ```
 
 ### 2. Start API Server & Web Dashboard
 
 ```powershell
-.\.venv\Scripts\uvicorn apps.api.main:app --host 0.0.0.0 --port 8000 --reload
+.\.venv\Scripts\uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open your browser at [http://localhost:8000/](http://localhost:8000/) to access the interactive RTL dashboard.
@@ -211,11 +209,24 @@ Open your browser at [http://localhost:8000/](http://localhost:8000/) to access 
 ### 3. Docker Compose Deployment
 
 ```powershell
-cd deploy
-docker compose up -d
+docker compose -f deploy/docker-compose.yml up --build --remove-orphans -d
 ```
 
-Starts PostgreSQL 16 (pgvector), Redis 7, MinIO S3, and the HamiKnowledge API on port 8000.
+The dashboard and API share the same origin at `http://127.0.0.1:8000/`. Set `HAMIKNOWLEDGE_PORT` to use a different local port.
+
+When upgrading an existing Compose demo, use the same project name so `--remove-orphans` removes its old database, cache, and object-store containers. Back up any data you stored in those services separately before upgrading.
+
+### 4. Private HamiCloud Demo
+
+Use an isolated [HamiCloud 1.0.1](https://github.com/hami9/hamicloud/releases/tag/1.0.1) installation with private ingress. Build the API image with `deploy/Dockerfile.api` and publish it to a registry reachable and allowed by your HamiCloud installation.
+
+Set `HAMICLOUD_API_URL`, `HAMICLOUD_WORKSPACE_ID` for an existing workspace, `HAMICLOUD_SERVICE_TOKEN` to an OIDC bearer token with deployment access, and `HAMIKNOWLEDGE_API_IMAGE` to your image reference. Then submit the release from the repository root.
+
+```powershell
+python scripts/deploy_to_hamicloud.py
+```
+
+Check the returned operation ID in HamiCloud to confirm the rollout. Supply `--idempotency-key` on the first attempt and reuse that key for retries of the same submission.
 
 ---
 
@@ -227,10 +238,10 @@ Run all automated quality gates:
 # Lint check (0 errors)
 .\.venv\Scripts\ruff check .
 
-# Strict type check across 59 source files (0 errors)
-.\.venv\Scripts\mypy evals ingestion retrieval apps db agent tests
+# Strict type check
+.\.venv\Scripts\mypy evals ingestion retrieval apps db agent scripts tests
 
-# Full unit and integration test suite (61 tests)
+# Unit and integration tests
 .\.venv\Scripts\pytest
 
 # Dataset split validation (Strict)
