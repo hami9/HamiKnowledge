@@ -30,7 +30,7 @@ jobs:
         run: python -m ruff check .
 
       - name: Type Check with Mypy (Strict)
-        run: python -m mypy evals ingestion retrieval apps db agent tests
+        run: python -m mypy evals ingestion retrieval apps db agent scripts tests
 
   test-and-regression:
     name: Test & Regression Gates
@@ -67,3 +67,24 @@ jobs:
 
       - name: Verify Adversarial Benchmark (40/40)
         run: python -m evals.adversarial
+
+  docker-demo:
+    name: Docker Demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Start Demo
+        run: docker compose -f deploy/docker-compose.yml up --build --wait --wait-timeout 60
+
+      - name: Check Dashboard and API
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/healthz
+          curl --fail --silent --show-error http://127.0.0.1:8000/ --output /tmp/hamiknowledge-index.html
+          grep -Fq 'id="results-viewport"' /tmp/hamiknowledge-index.html
+          test "$(curl --fail --silent --show-error http://127.0.0.1:8000/v1/workspaces)" = '[]'
+
+      - name: Stop Demo
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down

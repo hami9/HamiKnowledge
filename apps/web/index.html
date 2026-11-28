@@ -302,6 +302,7 @@
       line-height: 1.7;
       margin-bottom: 1rem;
       text-align: start;
+      white-space: pre-wrap;
     }
 
     .citation-pill {
@@ -385,8 +386,8 @@
       </div>
     </div>
     <div class="workspace-bar">
-      <span class="badge badge-blue" id="ws-badge">Workspace: Demo WS</span>
-      <span class="badge badge-green" id="budget-badge">Budget: $10.00</span>
+      <span class="badge badge-blue" id="ws-badge">Workspace: —</span>
+      <span class="badge badge-green" id="budget-badge">Available: —</span>
       <span class="badge badge-amber" id="mode-badge">Variant: B2 (Hybrid RRF)</span>
     </div>
   </header>
@@ -398,15 +399,22 @@
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title">فضای کاری (Workspace)</div>
-          <button class="btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="createNewWorkspace()">+ جدید</button>
+          <button class="btn-secondary" id="show-workspace-form" type="button" aria-controls="workspace-form" aria-expanded="false" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">+ جدید</button>
         </div>
+        <form id="workspace-form" hidden>
+          <label for="workspace-name">نام فضای کاری</label>
+          <input type="text" id="workspace-name" required maxlength="120">
+          <label for="workspace-slug">شناسهٔ انگلیسی</label>
+          <input type="text" id="workspace-slug" dir="ltr" required minlength="2" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{1,63}">
+          <button type="submit" style="margin-block: 0.5rem;">ایجاد فضای کاری</button>
+        </form>
+        <div id="workspace-status" role="status"></div>
         <label for="ws-select">انتخاب محیط کاربری</label>
-        <select id="ws-select" onchange="onWorkspaceChange()">
-          <option value="demo-ws">کاربر ۱ (فضای کاری مهندسی)</option>
-          <option value="vault-ws">کاربر ۲ (فضای کاری محدود / Vault)</option>
+        <select id="ws-select" disabled>
+          <option value="">فضای کاری موجود نیست</option>
         </select>
         <div style="font-size: 0.7rem; color: var(--text-muted); font-family: var(--font-mono); margin-top: 0.5rem;">
-          ID: <span id="ws-id-display">ws-default-prod</span>
+          ID: <span id="ws-id-display">—</span>
         </div>
       </div>
 
@@ -417,7 +425,7 @@
           <span class="badge badge-blue" id="doc-count-badge">0 سند</span>
         </div>
         <div class="upload-zone" onclick="document.getElementById('file-input').click()">
-          <input type="file" id="file-input" style="display: none;" onchange="handleFileUpload(event)">
+          <input type="file" id="file-input" disabled style="display: none;" onchange="handleFileUpload(event)">
           <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">📄</div>
           <div style="font-weight: 500; font-size: 0.85rem;">بارگذاری سند Markdown یا متن</div>
           <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">سقف ۱۰ مگابایت، بدون OCR</div>
@@ -434,19 +442,19 @@
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title">مدیریت بودجه و سهمیه (Ledger)</div>
-          <button class="btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="promptSetBudget()">تنظیم سقف</button>
+          <button class="btn-secondary" id="set-budget-button" disabled style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="promptSetBudget()">تنظیم سقف</button>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.85rem;">
           <span style="color: var(--text-secondary);">سقف کل بودجه:</span>
-          <span style="font-family: var(--font-mono); font-weight: 600;" id="total-budget-text">$10.0000</span>
+          <span style="font-family: var(--font-mono); font-weight: 600;" id="total-budget-text">—</span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.85rem;">
           <span style="color: var(--text-secondary);">مصرف‌شده (Spent):</span>
-          <span style="font-family: var(--font-mono); color: var(--accent-amber);" id="spent-budget-text">$0.0000</span>
+          <span style="font-family: var(--font-mono); color: var(--accent-amber);" id="spent-budget-text">—</span>
         </div>
         <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
           <span style="color: var(--text-secondary);">رزرو فعال (Reserved):</span>
-          <span style="font-family: var(--font-mono); color: var(--accent-blue);" id="reserved-budget-text">$0.0000</span>
+          <span style="font-family: var(--font-mono); color: var(--accent-blue);" id="reserved-budget-text">—</span>
         </div>
       </div>
     </div>
@@ -458,8 +466,8 @@
           <label style="margin: 0; font-weight: 600;">استراتژی بازیابی:</label>
           <select id="variant-select" style="width: auto; padding: 0.35rem 0.75rem;" onchange="onVariantChange()">
             <option value="B2">B2 — Hybrid RRF (Lexical + Vector) [پیش‌فرض]</option>
-            <option value="B3">B3 — Hybrid RRF + Reranker (Cross-Encoder)</option>
-            <option value="B0">B0 — Pure Lexical (PostgreSQL FTS)</option>
+            <option value="B3">B3 — Hybrid RRF + Demo Reranker</option>
+            <option value="B0">B0 — Pure Lexical</option>
             <option value="B1">B1 — Pure Vector (Dense Cosine)</option>
           </select>
         </div>
@@ -484,7 +492,7 @@
       <div class="panel" style="padding: 1rem;">
         <div style="display: flex; gap: 0.75rem;">
           <textarea id="query-input" rows="2" placeholder="پرسش فنی خود را وارد کنید (مثال: What does the phase of a Pod represent? یا حداقل رم توصیه شده برای kubeadm چقدر است؟)" onkeydown="if(event.key === 'Enter' && !event.shiftKey){ event.preventDefault(); submitQuery(); }"></textarea>
-          <button style="align-self: stretch; min-width: 120px;" onclick="submitQuery()" id="btn-submit">
+          <button style="align-self: stretch; min-width: 120px;" onclick="submitQuery()" id="btn-submit" disabled>
             ارسال کوئری
           </button>
         </div>
@@ -511,156 +519,252 @@
       <div class="excerpt-view" id="modal-excerpt-text"></div>
       <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">
         <span>آفست کاراکتر: <span id="modal-offsets"></span></span>
-        <span>اعتبارسنجی سطح دسترسی: <strong style="color: var(--accent-green);">تایید شده سمت سرور</strong></span>
       </div>
     </div>
   </div>
 
+  <template id="document-template">
+    <li class="doc-item">
+      <div class="doc-info">
+        <div class="doc-name"></div>
+        <div class="doc-meta"></div>
+      </div>
+      <div style="display: flex; gap: 0.35rem;">
+        <button type="button" class="btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.7rem;">حذف</button>
+      </div>
+    </li>
+  </template>
+
+  <template id="answer-template">
+    <div class="answer-card">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 0.75rem;">
+        <span class="question" style="font-weight: 600; font-size: 0.85rem; color: var(--accent-blue);"></span>
+        <span class="badge"></span>
+      </div>
+      <div class="agent-summary" hidden style="background: var(--bg-tertiary); padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; font-size: 0.75rem; font-family: var(--font-mono);"></div>
+      <div class="answer-text"></div>
+      <div class="metrics-bar">
+        <span class="latency"></span>
+        <span class="tokens"></span>
+        <span class="cost"></span>
+        <span class="citations"></span>
+      </div>
+    </div>
+  </template>
+
   <script>
     // State
-    let currentWorkspaceId = "00000000-0000-0000-0000-000000000001";
-    let currentWorkspaceName = "Engineering Workspace";
-    let documents = [];
-    let activeCitationsMap = {};
+    const workspaceSelect = document.getElementById("ws-select");
+    const workspaceForm = document.getElementById("workspace-form");
+    const workspaceFormToggle = document.getElementById("show-workspace-form");
+    const workspaceStatus = document.getElementById("workspace-status");
+    const results = document.getElementById("results-viewport");
+    const resultsPlaceholder = results.firstElementChild;
+    const submitButton = document.getElementById("btn-submit");
+    let workspace = { id: "", name: "" };
+    let latestRefresh = 0;
 
     // Initialize
-    window.addEventListener("DOMContentLoaded", async () => {
-      await loadWorkspaces();
-      await refreshWorkspaceData();
-    });
+    window.addEventListener("DOMContentLoaded", loadWorkspaces);
+    workspaceSelect.addEventListener("change", () => selectWorkspace());
+    workspaceFormToggle.addEventListener("click", () => showWorkspaceForm(workspaceForm.hidden));
+    workspaceForm.addEventListener("submit", createWorkspace);
+
+    async function requireSuccess(response) {
+      if (response.ok) return;
+      const error = await response.json().catch(() => null);
+      throw new Error(typeof error?.detail === "string" ? error.detail : `HTTP ${response.status}`);
+    }
+
+    function showWorkspaceForm(show) {
+      workspaceForm.hidden = !show;
+      workspaceFormToggle.setAttribute("aria-expanded", String(show));
+      if (show) document.getElementById("workspace-name").focus();
+    }
+
+    function appendWorkspace(ws) {
+      const option = document.createElement("option");
+      option.value = ws.workspace_id;
+      option.dataset.name = ws.name;
+      option.textContent = `${ws.name} (${ws.slug})`;
+      workspaceSelect.appendChild(option);
+    }
 
     async function loadWorkspaces() {
+      // Finish the initial list request before enabling workspace creation.
+      workspaceFormToggle.disabled = true;
       try {
         const res = await fetch("/v1/workspaces");
-        if (res.ok) {
-          const list = await res.json();
-          if (list.length > 0) {
-            const select = document.getElementById("ws-select");
-            select.innerHTML = "";
-            list.forEach(ws => {
-              const opt = document.createElement("option");
-              opt.value = ws.workspace_id;
-              opt.textContent = `${ws.name} (${ws.slug})`;
-              select.appendChild(opt);
-            });
-            currentWorkspaceId = list[0].workspace_id;
-            currentWorkspaceName = list[0].name;
-          }
+        await requireSuccess(res);
+        const list = await res.json();
+        if (list.length === 0) {
+          showWorkspaceForm(true);
+          return;
         }
+        workspaceSelect.replaceChildren();
+        list.forEach(appendWorkspace);
+        workspaceSelect.disabled = false;
+        selectWorkspace();
       } catch (e) {
-        console.warn("Using fallback demo workspace state", e);
+        workspaceStatus.textContent = "فهرست فضاهای کاری دریافت نشد. صفحه را دوباره بارگذاری کنید.";
+        console.warn(e);
+      } finally {
+        workspaceFormToggle.disabled = false;
       }
+    }
+
+    async function createWorkspace(event) {
+      event.preventDefault();
+      const button = workspaceForm.querySelector("button[type=submit]");
+      if (button.disabled) return;
+      const name = document.getElementById("workspace-name").value.trim();
+      const slug = document.getElementById("workspace-slug").value.trim();
+      if (!name) {
+        workspaceStatus.textContent = "نام فضای کاری را وارد کنید.";
+        return;
+      }
+      button.disabled = true;
+      workspaceStatus.textContent = "";
+      try {
+        const res = await fetch("/v1/workspaces", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, slug }),
+        });
+        await requireSuccess(res);
+        const ws = await res.json();
+        if (workspaceSelect.disabled) workspaceSelect.replaceChildren();
+        appendWorkspace(ws);
+        workspaceSelect.disabled = false;
+        workspaceSelect.value = ws.workspace_id;
+        workspaceForm.reset();
+        showWorkspaceForm(false);
+        selectWorkspace();
+      } catch (e) {
+        workspaceStatus.textContent = "فضای کاری ایجاد نشد. نام و شناسه را بررسی کنید.";
+        console.warn(e);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function selectWorkspace() {
+      const option = workspaceSelect.selectedOptions[0];
+      if (workspace.id) document.getElementById("query-input").value = "";
+      workspace = { id: option.value, name: option.dataset.name };
+      document.getElementById("ws-id-display").textContent = workspace.id;
+      document.getElementById("ws-badge").textContent = `Workspace: ${workspace.name}`;
+      document.getElementById("file-input").disabled = false;
+      document.getElementById("set-budget-button").disabled = false;
+      submitButton.disabled = false;
+      submitButton.textContent = "ارسال کوئری";
+      results.replaceChildren(resultsPlaceholder);
+      closeModal();
+      renderDocuments([], workspace);
+      renderBudget();
+      refreshWorkspaceData();
     }
 
     async function refreshWorkspaceData() {
-      document.getElementById("ws-id-display").textContent = currentWorkspaceId;
-      document.getElementById("ws-badge").textContent = `Workspace: ${currentWorkspaceName}`;
-
-      // Refresh documents
-      try {
-        const res = await fetch(`/v1/workspaces/${currentWorkspaceId}/documents`);
-        if (res.ok) {
-          documents = await res.json();
-          renderDocuments();
-        }
-      } catch (e) {
-        console.warn("Could not fetch docs", e);
-      }
-
-      // Refresh budget
-      try {
-        const bRes = await fetch(`/v1/workspaces/${currentWorkspaceId}/budget`);
-        if (bRes.ok) {
-          const b = await bRes.json();
-          document.getElementById("total-budget-text").textContent = `$${b.total_budget_usd.toFixed(4)}`;
-          document.getElementById("spent-budget-text").textContent = `$${b.spent_usd.toFixed(4)}`;
-          document.getElementById("reserved-budget-text").textContent = `$${b.reserved_usd.toFixed(4)}`;
-          document.getElementById("budget-badge").textContent = `Available: $${b.available_usd.toFixed(4)}`;
-        }
-      } catch (e) {
-        console.warn("Could not fetch budget", e);
-      }
+      const selected = workspace;
+      const refresh = ++latestRefresh;
+      const path = `/v1/workspaces/${selected.id}`;
+      await Promise.allSettled([
+        fetch(`${path}/documents`).then(async res => {
+          if (!res.ok) return;
+          const docs = await res.json();
+          if (selected === workspace && refresh === latestRefresh) renderDocuments(docs, selected);
+        }),
+        fetch(`${path}/budget`).then(async res => {
+          if (!res.ok) return;
+          const budget = await res.json();
+          if (selected === workspace && refresh === latestRefresh) renderBudget(budget);
+        }),
+      ]);
     }
 
-    function renderDocuments() {
+    function renderBudget(budget) {
+      const dollars = amount => budget ? `$${budget[amount].toFixed(4)}` : "—";
+      document.getElementById("total-budget-text").textContent = dollars("total_budget_usd");
+      document.getElementById("spent-budget-text").textContent = dollars("spent_usd");
+      document.getElementById("reserved-budget-text").textContent = dollars("reserved_usd");
+      document.getElementById("budget-badge").textContent = `Available: ${dollars("available_usd")}`;
+    }
+
+    function renderDocuments(documents, selected) {
       const listEl = document.getElementById("doc-list");
       document.getElementById("doc-count-badge").textContent = `${documents.length} سند`;
+      listEl.replaceChildren();
 
       if (documents.length === 0) {
-        listEl.innerHTML = `<li style="font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 1rem 0;">سندی بارگذاری نشده است.</li>`;
+        const empty = document.createElement("li");
+        empty.style.cssText = "font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 1rem 0;";
+        empty.textContent = "سندی بارگذاری نشده است.";
+        listEl.appendChild(empty);
         return;
       }
 
-      listEl.innerHTML = "";
       documents.forEach(doc => {
-        const li = document.createElement("li");
-        li.className = "doc-item";
-        li.innerHTML = `
-          <div class="doc-info">
-            <div class="doc-name" title="${doc.filename}">${doc.filename}</div>
-            <div class="doc-meta">${doc.source_version} • ${(doc.byte_size / 1024).toFixed(1)} KB</div>
-          </div>
-          <div style="display: flex; gap: 0.35rem;">
-            <button class="btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.7rem;" onclick="deleteDoc('${doc.document_id}')">حذف</button>
-          </div>
-        `;
+        const li = document.getElementById("document-template").content.cloneNode(true);
+        const name = li.querySelector(".doc-name");
+        name.title = doc.filename;
+        name.textContent = doc.filename;
+        li.querySelector(".doc-meta").textContent = `${doc.source_version} • ${(doc.byte_size / 1024).toFixed(1)} KB`;
+        li.querySelector("button").addEventListener("click", () => deleteDoc(doc.document_id, selected));
         listEl.appendChild(li);
       });
     }
 
     async function handleFileUpload(event) {
       const file = event.target.files[0];
-      if (!file) return;
+      const selected = workspace;
+      if (!file || !selected.id) return;
+      event.target.value = "";
 
       const formData = new FormData();
       formData.append("file", file);
       formData.append("source_version", "v1");
 
       try {
-        const res = await fetch(`/v1/workspaces/${currentWorkspaceId}/documents/upload`, {
+        const res = await fetch(`/v1/workspaces/${selected.id}/documents/upload`, {
           method: "POST",
           body: formData,
         });
-        if (res.ok) {
-          await refreshWorkspaceData();
-        } else {
-          const err = await res.json();
-          alert(`خطای بارگذاری: ${err.detail || "ناشناخته"}`);
-        }
+        await requireSuccess(res);
+        if (selected.id === workspace.id) await refreshWorkspaceData();
       } catch (e) {
-        alert("خطا در ارسال فایل: " + e.message);
+        if (selected === workspace) alert("خطا در ارسال فایل: " + e.message);
       }
     }
 
-    async function deleteDoc(docId) {
-      if (!confirm("آیا از حذف این سند و ابطال فوری دسترسی‌ها اطمینان دارید؟")) return;
+    async function deleteDoc(docId, selected) {
+      if (selected !== workspace) return;
+      if (!confirm("آیا این سند از فضای کاری حذف شود؟")) return;
       try {
-        const res = await fetch(`/v1/workspaces/${currentWorkspaceId}/documents/${docId}`, {
+        const res = await fetch(`/v1/workspaces/${selected.id}/documents/${docId}`, {
           method: "DELETE",
         });
-        if (res.ok || res.status === 204) {
-          await refreshWorkspaceData();
-        }
+        await requireSuccess(res);
+        if (selected.id === workspace.id) await refreshWorkspaceData();
       } catch (e) {
-        alert("خطا در حذف سند: " + e.message);
+        if (selected === workspace) alert("خطا در حذف سند: " + e.message);
       }
     }
 
     async function submitQuery() {
       const queryInput = document.getElementById("query-input");
       const query = queryInput.value.trim();
-      if (!query) return;
+      const selected = workspace;
+      if (!query || !selected.id || submitButton.disabled) return;
 
       const variant = document.getElementById("variant-select").value;
       const isAgentMode = document.getElementById("agent-mode-toggle").checked;
-      const btn = document.getElementById("btn-submit");
+      submitButton.disabled = true;
+      submitButton.textContent = "در حال پردازش...";
 
-      btn.disabled = true;
-      btn.textContent = "در حال پردازش...";
-
-      const endpoint = isAgentMode 
-        ? `/v1/workspaces/${currentWorkspaceId}/agent/query` 
-        : `/v1/workspaces/${currentWorkspaceId}/query`;
+      const endpoint = isAgentMode
+        ? `/v1/workspaces/${selected.id}/agent/query`
+        : `/v1/workspaces/${selected.id}/query`;
 
       try {
         const res = await fetch(endpoint, {
@@ -669,77 +773,63 @@
           body: JSON.stringify({ query, variant, limit: 5 }),
         });
 
-        if (!res.ok) {
-          const err = await res.json();
-          alert(`خطای کوئری (${res.status}): ${err.detail || "ناشناخته"}`);
-          return;
-        }
-
+        await requireSuccess(res);
         const data = await res.json();
-        renderAnswer(data, isAgentMode);
-        await refreshWorkspaceData();
+        if (selected === workspace) renderAnswer(data, isAgentMode);
+        if (selected.id === workspace.id) await refreshWorkspaceData();
       } catch (e) {
-        alert("خطای ارتباط با سرور: " + e.message);
+        if (selected === workspace) alert("خطای کوئری: " + e.message);
       } finally {
-        btn.disabled = false;
-        btn.textContent = "ارسال کوئری";
+        if (selected === workspace) {
+          submitButton.disabled = false;
+          submitButton.textContent = "ارسال کوئری";
+        }
       }
     }
 
     function renderAnswer(data, isAgentMode) {
-      const viewport = document.getElementById("results-viewport");
-      const card = document.createElement("div");
-      card.className = `answer-card ${data.abstained ? "abstained" : ""}`;
+      const card = document.getElementById("answer-template").content.cloneNode(true);
+      card.querySelector(".answer-card").classList.toggle("abstained", data.abstained);
+      card.querySelector(".question").textContent = `پرسش: ${data.query}`;
+      const badge = card.querySelector(".badge");
+      badge.classList.add(data.abstained ? "badge-amber" : "badge-green");
+      badge.textContent = data.abstained ? "پرهیز موجه (Abstained)" : "پاسخ مستند";
 
-      let formattedAnswer = data.answer;
-      if (data.citations && data.citations.length > 0) {
-        data.citations.forEach(c => {
-          activeCitationsMap[c.chunk_id] = c;
-          formattedAnswer = formattedAnswer.replace(
-            `[${c.chunk_id}]`,
-            `<span class="citation-pill" onclick="openCitation('${c.chunk_id}')">[${c.chunk_id}]</span>`
-          );
-        });
+      const answer = card.querySelector(".answer-text");
+      const citations = new Map((data.citations || []).map(citation => [citation.chunk_id, citation]));
+      let start = 0;
+      for (const match of data.answer.matchAll(/\[([^\]\n]+)\]/g)) {
+        const citation = citations.get(match[1]);
+        if (!citation) continue;
+        answer.append(data.answer.slice(start, match.index));
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "citation-pill";
+        pill.textContent = match[0];
+        pill.addEventListener("click", () => openCitation(citation));
+        answer.append(pill);
+        start = match.index + match[0].length;
       }
+      answer.append(data.answer.slice(start));
 
-      let agentSummary = "";
       if (isAgentMode && data.tool_calls) {
-        const callsHtml = data.tool_calls.map(tc => 
-          `<span style="margin-left: 0.5rem;">⚙️ ${tc.tool_name} (${tc.duration_ms}ms)</span>`
-        ).join("");
-        agentSummary = `
-          <div style="background: var(--bg-tertiary); padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; font-size: 0.75rem; font-family: var(--font-mono);">
-            <strong>Agent Stop: ${data.stop_reason}</strong> • Calls: ${callsHtml}
-          </div>
-        `;
+        const summary = card.querySelector(".agent-summary");
+        const calls = data.tool_calls.map(tc => `⚙️ ${tc.tool_name} (${tc.duration_ms}ms)`);
+        summary.textContent = `Agent Stop: ${data.stop_reason} • Calls: ${calls.join(" ")}`;
+        summary.hidden = false;
       }
 
-      const costUsd = data.usage ? data.usage.estimated_cost_usd : (data.estimated_cost_usd || 0.0);
-      const totalTokens = data.usage ? data.usage.total_tokens : (data.total_tokens || 0);
-
-      card.innerHTML = `
-        <div style="display: flex; justify-content: space-between; margin-bottom: 0.75rem;">
-          <span style="font-weight: 600; font-size: 0.85rem; color: var(--accent-blue);">پرسش: ${escapeHtml(data.query)}</span>
-          <span class="badge ${data.abstained ? "badge-amber" : "badge-green"}">${data.abstained ? "پرهیز موجه (Abstained)" : "پاسخ مستند"}</span>
-        </div>
-        ${agentSummary}
-        <div class="answer-text">${formattedAnswer}</div>
-        <div class="metrics-bar">
-          <span>⏱️ تاخیر: ${data.latency_ms} ms</span>
-          <span>🪙 توکن‌ها: ${totalTokens}</span>
-          <span>💲 هزینه تخمینی: $${costUsd.toFixed(6)}</span>
-          <span>📌 ارجاعات: ${data.citations ? data.citations.length : 0}</span>
-        </div>
-      `;
-
-      viewport.appendChild(card);
-      viewport.scrollTop = viewport.scrollHeight;
+      const usage = data.usage || data;
+      card.querySelector(".latency").textContent = `⏱️ تاخیر: ${data.latency_ms} ms`;
+      card.querySelector(".tokens").textContent = `🪙 توکن‌ها: ${usage.total_tokens || 0}`;
+      card.querySelector(".cost").textContent = `💲 هزینه تخمینی: $${(usage.estimated_cost_usd || 0).toFixed(6)}`;
+      card.querySelector(".citations").textContent = `📌 ارجاعات: ${(data.citations || []).length}`;
+      resultsPlaceholder.remove();
+      results.appendChild(card);
+      results.scrollTop = results.scrollHeight;
     }
 
-    function openCitation(chunkId) {
-      const c = activeCitationsMap[chunkId];
-      if (!c) return;
-
+    function openCitation(c) {
       document.getElementById("modal-chunk-id").textContent = c.chunk_id;
       document.getElementById("modal-excerpt-text").textContent = c.snippet || "در حال واکشی پیش‌نمایش...";
       document.getElementById("modal-offsets").textContent = `[${c.start_char}..${c.end_char}]`;
@@ -762,27 +852,24 @@
     }
 
     async function promptSetBudget() {
+      const selected = workspace;
+      if (!selected.id) return;
       const val = prompt("سقف جدید بودجه فضای کاری را به دلار وارد کنید (مثال: 5.00):", "10.00");
       if (!val) return;
-      const num = parseFloat(val);
-      if (isNaN(num) || num < 0) return;
+      const num = Number(val);
+      if (!Number.isFinite(num) || num < 0 || num > 10000) return;
 
       try {
-        const res = await fetch(`/v1/workspaces/${currentWorkspaceId}/budget`, {
+        const res = await fetch(`/v1/workspaces/${selected.id}/budget`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ total_budget_usd: num }),
         });
-        if (res.ok) {
-          await refreshWorkspaceData();
-        }
+        await requireSuccess(res);
+        if (selected.id === workspace.id) await refreshWorkspaceData();
       } catch (e) {
-        alert("خطا در تنظیم بودجه: " + e.message);
+        if (selected === workspace) alert("خطا در تنظیم بودجه: " + e.message);
       }
-    }
-
-    function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
   </script>
 </body>

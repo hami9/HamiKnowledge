@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, Response
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
 from apps.api.routers import agent, budget, documents, query, search, workspaces
@@ -15,16 +14,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="HamiKnowledge API",
         version="0.1.0",
-        description="Multi-user RAG knowledge platform with cited answers and tenant isolation",
-    )
-
-    # CORS configuration
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        description="RAG workspace demo with cited answers",
     )
 
     # Health check endpoints

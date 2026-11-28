@@ -1,227 +1,197 @@
-"""Automated deployment of HamiKnowledge onto HamiCloud platform.
-
-Parses deploy/hamicloud-app.yaml and provisions the application,
-secrets, releases, and finite workloads via HamiCloud Control Plane API.
-"""
+"""Submit the unauthenticated, in-memory demo to a private HamiCloud installation."""
 
 from __future__ import annotations
 
-import json
+import argparse
+import os
 import sys
-import urllib.error
-import urllib.request
-import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
 
+import httpx
 import yaml
 
+MANIFEST_PATH = Path(__file__).resolve().parents[1] / "deploy" / "hamicloud-app.yaml"
 
-def _req(
-    method: str,
-    url: str,
-    payload: dict[str, Any] | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, Any]]:
-    all_headers = {
-        "Content-Type": "application/json",
-        "Connection": "close",
-        "X-Dev-Subject": "admin",
-    }
-    if headers:
-        all_headers.update(headers)
 
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    request = urllib.request.Request(url, data=data, headers=all_headers, method=method)
+class DeploymentError(Exception):
+    """Deployment could not be submitted."""
+
+
+def _required_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise DeploymentError(f"Set {name} before submitting the demo.")
+    return value
+
+
+def _api_url(value: str) -> str:
+    message = "Set HAMICLOUD_API_URL to an HTTPS origin or a loopback HTTP origin."
+    if any(char.isspace() for char in value) or "\\" in value:
+        raise DeploymentError(message)
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise DeploymentError(message) from None
+    if (
+        not url.hostname
+        or url.username is not None
+        or url.path not in ("", "/")
+        or "?" in value
+        or "#" in value
+        or port == 0
+        or (
+            url.scheme != "https"
+            and not (url.scheme == "http" and url.hostname in ("127.0.0.1", "::1", "localhost"))
+        )
+    ):
+        raise DeploymentError(message)
+    return value.rstrip("/")
+
+
+def _uuid(value: object, message: str) -> UUID:
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError:
+            pass
+    raise DeploymentError(message)
+
+
+def _request(
+    client: httpx.Client, method: str, path: str, operation: str, **kwargs: Any
+) -> httpx.Response:
+    try:
+        return client.request(method, path, **kwargs)
+    except (httpx.RequestError, httpx.InvalidURL, ValueError):
+        raise DeploymentError(f"{operation} failed to reach HamiCloud.") from None
+
+
+def _response_json(
+    response: httpx.Response, expected_status: int, operation: str
+) -> dict[str, Any]:
+    if response.status_code != expected_status:
+        raise DeploymentError(f"{operation} failed with HTTP {response.status_code}.")
+    try:
+        value = response.json()
+    except ValueError:
+        raise DeploymentError(f"{operation} returned invalid JSON.") from None
+    if not isinstance(value, dict):
+        raise DeploymentError(f"{operation} returned an unexpected response.")
+    return cast(dict[str, Any], value)
+
+
+def _find_app(client: httpx.Client, apps_path: str, slug: str) -> UUID | None:
+    cursor = None
+    seen_cursors: set[str] = set()
+    while True:
+        params = {"cursor": cursor} if cursor is not None else None
+        operation = "List workspace applications"
+        response = _request(client, "GET", apps_path, operation, params=params)
+        page = _response_json(response, 200, operation)
+        items = page.get("items")
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+            raise DeploymentError("Application list returned unexpected items.")
+        for item in items:
+            if item.get("slug") == slug:
+                if item.get("workload_type") != "HTTP_SERVICE":
+                    raise DeploymentError("The demo slug belongs to a different workload type.")
+                return _uuid(item.get("id"), "Application list returned an invalid application ID.")
+        cursor = page.get("next_cursor")
+        if cursor is None:
+            return None
+        if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
+            raise DeploymentError("Application list returned an invalid pagination cursor.")
+        seen_cursors.add(cursor)
+
+
+def deploy(idempotency_key: str) -> UUID:
+    api_url = _api_url(_required_env("HAMICLOUD_API_URL"))
+    workspace_id = _uuid(
+        _required_env("HAMICLOUD_WORKSPACE_ID"), "Set HAMICLOUD_WORKSPACE_ID to the workspace UUID."
+    )
+    token = _required_env("HAMICLOUD_SERVICE_TOKEN")
+    if any(not 33 <= ord(char) <= 126 for char in token):
+        raise DeploymentError("Set HAMICLOUD_SERVICE_TOKEN to a single OIDC bearer token.")
+    image = _required_env("HAMIKNOWLEDGE_API_IMAGE")
+    if any(char.isspace() for char in image) or len(image) < 5:
+        raise DeploymentError("Set HAMIKNOWLEDGE_API_IMAGE to a container image reference.")
 
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            status_code: int = response.getcode()
-            body = response.read().decode("utf-8")
-            parsed: dict[str, Any] = json.loads(body) if body else {}
-            return status_code, parsed
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8")
-        try:
-            parsed_err: dict[str, Any] = json.loads(body)
-            return e.code, parsed_err
-        except Exception:
-            return e.code, {"error": body}
+        manifest = yaml.safe_load(MANIFEST_PATH.read_text(encoding="utf-8"))
+        application = manifest["application"]
+        release = {**manifest["release"], "image_digest": image}
+        slug = application["slug"]
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        raise DeploymentError("Cannot read the HamiKnowledge demo descriptor.") from None
 
+    workspace_path = f"/v1/workspaces/{workspace_id}"
+    apps_path = f"{workspace_path}/apps"
+    with httpx.Client(
+        base_url=api_url,
+        headers={"Authorization": f"Bearer {token}"},
+        follow_redirects=False,
+        trust_env=api_url.startswith("https://"),
+        timeout=10,
+    ) as client:
+        operation = "Read workspace"
+        _response_json(_request(client, "GET", workspace_path, operation), 200, operation)
 
-def deploy(hamicloud_url: str = "http://127.0.0.1:8000") -> None:
-    manifest_path = Path(__file__).resolve().parent.parent / "deploy" / "hamicloud-app.yaml"
-    if not manifest_path.exists():
-        print(f"Error: Manifest not found at {manifest_path}")
-        sys.exit(1)
+        app_id = _find_app(client, apps_path, slug)
+        if app_id is None:
+            operation = "Create demo application"
+            response = _request(client, "POST", apps_path, operation, json=application)
+            if response.status_code == 409:
+                app_id = _find_app(client, apps_path, slug)
+                if app_id is None:
+                    raise DeploymentError("Application creation conflicted and the demo is absent.")
+            else:
+                created = _response_json(response, 201, operation)
+                app_id = _uuid(created.get("id"), "Create application returned an invalid ID.")
 
-    with open(manifest_path, encoding="utf-8") as f:
-        manifest = yaml.safe_load(f)
-
-    meta = manifest.get("metadata", {})
-    spec = manifest.get("spec", {})
-    project_slug = meta.get("project", "hamiknowledge-production")
-    app_name = "HamiKnowledge RAG Platform"
-    app_slug = meta.get("name", "hamiknowledge")
-
-    print("\n=======================================================")
-    print(f"Deploying {app_name} onto HamiCloud Control Plane")
-    print("=======================================================\n")
-
-    # 1. Create or Find Workspace
-    print(f"1. Checking workspace '{project_slug}'...")
-    ws_id = None
-    create_ws_payload = {"name": "HamiKnowledge Production", "slug": project_slug}
-    code, res = _req("POST", f"{hamicloud_url}/v1/workspaces", create_ws_payload)
-    if code == 201:
-        ws_id = res["id"]
-        print(f"   [OK] Workspace created: {ws_id} ({project_slug})")
-    elif code == 409:
-        try:
-            import psycopg2
-
-            conn = psycopg2.connect(
-                "postgresql://hamicloud:hamicloud_secret@localhost:5432/hamicloud"
-            )
-            cur = conn.cursor()
-            cur.execute("SELECT id FROM workspaces WHERE slug = %s", (project_slug,))
-            row = cur.fetchone()
-            cur.close()
-            conn.close()
-            if row:
-                ws_id = str(row[0])
-                print(f"   [OK] Found workspace ID from Postgres: {ws_id}")
-        except Exception as exc:
-            print(f"   [WARN] Could not query Postgres: {exc}")
-
-    if not ws_id:
-        print("   [ERROR] Failed to obtain workspace ID.")
-        sys.exit(1)
-
-    # Add test_user_alice to workspace so operator console can view it directly
-    alice_membership = {"user_subject": "test_user_alice", "role": "OWNER"}
-    code_mem, _ = _req("POST", f"{hamicloud_url}/v1/workspaces/{ws_id}/members", alice_membership)
-    if code_mem in (200, 201, 409):
-        print("   [OK] Membership confirmed for operator console (test_user_alice, role: OWNER)")
-
-    # 2. Register Envelope-Encrypted Secrets
-    print("\n2. Provisioning envelope-encrypted workspace secrets...")
-    secrets_map = {
-        "DATABASE_URL": "postgresql://hamicloud:hamicloud_secret@localhost:5432/hamicloud",
-        "S3_ACCESS_KEY_ID": "minioadmin",
-        "S3_SECRET_ACCESS_KEY": "minioadminpassword",
-    }
-    for sec_name, sec_val in secrets_map.items():
-        sec_payload = {"name": sec_name, "value": sec_val}
-        code_s, _ = _req("POST", f"{hamicloud_url}/v1/workspaces/{ws_id}/secrets", sec_payload)
-        if code_s in (200, 201):
-            print(f"   [OK] Secret '{sec_name}' registered with AES-256-GCM envelope encryption.")
-        else:
-            print(f"   [WARN] Secret '{sec_name}' returned status {code_s}")
-
-    # 3. Create Application
-    print(f"\n3. Registering Application '{app_name}' ({app_slug})...")
-    app_id = None
-    code_apps, apps_data = _req("GET", f"{hamicloud_url}/v1/workspaces/{ws_id}/apps")
-    if code_apps == 200:
-        for app in apps_data.get("items", []):
-            if app["slug"] == app_slug:
-                app_id = app["id"]
-                print(f"   [OK] Application already exists: {app_id}")
-                break
-
-    if not app_id:
-        create_app_payload = {
-            "name": app_name,
-            "slug": app_slug,
-            "workload_type": "HTTP_SERVICE",
-            "dockerfile_path": "deploy/Dockerfile.api",
-            "context_dir": ".",
-            "git_branch": "main",
-        }
-        code_app, app_res = _req(
+        operation = "Submit deployment"
+        deployment_path = f"/v1/apps/{app_id}/deployments"
+        response = _request(
+            client,
             "POST",
-            f"{hamicloud_url}/v1/workspaces/{ws_id}/apps",
-            create_app_payload,
+            deployment_path,
+            operation,
+            json=release,
+            headers={"Idempotency-Key": idempotency_key},
         )
-        if code_app == 201:
-            app_id = app_res["id"]
-            print(f"   [OK] Application created: {app_id}")
-        else:
-            print(f"   [ERROR] Failed to create application: {code_app} {app_res}")
-            sys.exit(1)
+        accepted = _response_json(response, 202, operation)
+        return _uuid(accepted.get("operation_id"), "HamiCloud returned an invalid operation ID.")
 
-    # 4. Deploy HTTP Service Release
-    print(f"\n4. Deploying Release for Application {app_id}...")
-    service_spec = spec.get("services", [{}])[0]
-    image_digest = "ghcr.io/hami9/hamiknowledge-api:v1.0.0"
-    port = service_spec.get("port", 8000)
-    healthcheck = service_spec.get("healthcheck", {}).get("path", "/healthz")
-    env_vars = {item["name"]: item["value"] for item in service_spec.get("env", [])}
 
-    idemp_key = f"rel-{uuid.uuid4().hex[:8]}"
-    cpu_lim = service_spec.get("resources", {}).get("limits", {}).get("cpu", "2000m")
-    mem_lim = service_spec.get("resources", {}).get("limits", {}).get("memory", "4Gi")
-    deploy_payload = {
-        "image_digest": image_digest,
-        "port": port,
-        "health_path": healthcheck,
-        "env_vars": env_vars,
-        "cpu_limit": cpu_lim,
-        "memory_limit": mem_lim,
-    }
-    code_dep, dep_res = _req(
-        "POST",
-        f"{hamicloud_url}/v1/apps/{app_id}/deployments",
-        payload=deploy_payload,
-        headers={"Idempotency-Key": idemp_key},
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Submit HamiKnowledge to an isolated HamiCloud installation with private ingress. "
+            "Every caller can access demo data, which is lost on restart."
+        ),
     )
-    if code_dep in (200, 202):
-        release_op_id = dep_res.get("operation_id")
-        print(f"   [OK] Deployment accepted: Operation ID {release_op_id}")
-        print(f"        Image: {image_digest}")
-        print(f"        Replicas: {service_spec.get('replicas', 2)}")
-        print(f"        Port: {port} (Healthcheck: {healthcheck})")
-    else:
-        print(f"   [WARN] Deploy returned: {code_dep} {dep_res}")
-
-    # 5. Submit Finite Ingestion Workload (Batch Job)
-    workloads = spec.get("workloads", [])
-    if workloads:
-        workload = workloads[0]
-        job_name = workload.get("name", "batch-ingestion")
-        job_image = "ghcr.io/hami9/hamiknowledge-worker:v1.0.0"
-        print(f"\n5. Submitting Finite Batch Job '{job_name}'...")
-        idemp_job = f"job-{uuid.uuid4().hex[:8]}"
-        job_payload = {
-            "name": job_name,
-            "image_digest": job_image,
-            "command_args": ["python", "-m", "ingestion.cli", "--workspace", str(ws_id)],
-            "env_vars": {"HAMIKNOWLEDGE_ENV": "production"},
-            "timeout_seconds": workload.get("active_deadline_seconds", 1800),
-            "max_retries": workload.get("max_retries", 3),
-        }
-        code_job, job_res = _req(
-            "POST",
-            f"{hamicloud_url}/v1/workspaces/{ws_id}/jobs",
-            payload=job_payload,
-            headers={"Idempotency-Key": idemp_job},
+    parser.add_argument(
+        "--idempotency-key",
+        default=str(uuid4()),
+        help="Reuse this key when retrying the same submission.",
+    )
+    key = parser.parse_args().idempotency_key
+    if not 1 <= len(key) <= 255 or any(not 33 <= ord(char) <= 126 for char in key):
+        parser.error(
+            "--idempotency-key must contain 1 to 255 printable non-space ASCII characters."
         )
-        if code_job in (200, 202):
-            job_op_id = job_res.get("operation_id")
-            print(f"   [OK] Job accepted: Operation ID {job_op_id}")
-            print(f"        Image: {job_image}")
-            print(f"        Active Deadline: {workload.get('active_deadline_seconds', 1800)}s")
-        else:
-            print(f"   [WARN] Job returned: {code_job} {job_res}")
 
-    print("\n=======================================================")
-    print("SUCCESS: HamiKnowledge is successfully deployed on HamiCloud!")
-    print(f"HamiCloud Workspace: {ws_id} ({project_slug})")
-    print(f"HamiCloud Application: {app_id} ({app_slug})")
-    print("View in HamiCloud Console: http://localhost:3000/")
-    print("=======================================================\n")
+    try:
+        operation_id = deploy(key)
+    except DeploymentError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Deployment accepted. Check /v1/operations/{operation_id} for its rollout status.")
+    return 0
 
 
 if __name__ == "__main__":
-    deploy()
+    raise SystemExit(main())
