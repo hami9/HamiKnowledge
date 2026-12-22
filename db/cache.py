@@ -4,7 +4,7 @@ Invariants:
 - Cache keys MUST include workspace_id, permission_version, corpus_version,
   model, and retrieval_settings.
 - Cross-boundary cache hits are strictly impossible by construction.
-- Document deletion, reindexing, or ACL changes immediately invalidate scoped caches.
+- Document upload, deletion, reindexing, or ACL changes immediately invalidate scoped caches.
 """
 
 from __future__ import annotations
@@ -58,6 +58,9 @@ class QueryCache:
         self._entries: dict[CacheKey, Any] = {}
         # Track active permission versions per workspace
         self._workspace_permission_versions: dict[UUID, int] = {}
+        # Track corpus versions per workspace; a new document bumps the version
+        # so answers cached against the old corpus are never served again.
+        self._workspace_corpus_versions: dict[UUID, int] = {}
 
     def get_permission_version(self, workspace_id: UUID | str) -> str:
         ws_uuid = UUID(str(workspace_id))
@@ -71,6 +74,21 @@ class QueryCache:
         with self._lock:
             ver = self._workspace_permission_versions.get(ws_uuid, 1) + 1
             self._workspace_permission_versions[ws_uuid] = ver
+            self.invalidate_workspace(ws_uuid)
+            return f"v{ver}"
+
+    def get_corpus_version(self, workspace_id: UUID | str) -> str:
+        ws_uuid = UUID(str(workspace_id))
+        with self._lock:
+            ver = self._workspace_corpus_versions.get(ws_uuid, 1)
+            return f"v{ver}"
+
+    def bump_corpus_version(self, workspace_id: UUID | str) -> str:
+        """Bump corpus version when a new document joins the workspace."""
+        ws_uuid = UUID(str(workspace_id))
+        with self._lock:
+            ver = self._workspace_corpus_versions.get(ws_uuid, 1) + 1
+            self._workspace_corpus_versions[ws_uuid] = ver
             self.invalidate_workspace(ws_uuid)
             return f"v{ver}"
 
@@ -95,6 +113,7 @@ class QueryCache:
         with self._lock:
             self._entries.clear()
             self._workspace_permission_versions.clear()
+            self._workspace_corpus_versions.clear()
 
 
 # Global query cache instance

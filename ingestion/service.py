@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 from uuid import UUID, uuid4
 
+from db.cache import global_query_cache
 from db.memory_store import MemoryStore, global_store
 from db.models import Document, DocumentStatus, DocumentVersion
 from ingestion.chunker import HeadingAwareChunker
@@ -164,6 +165,9 @@ class IngestionService:
             doc.status = DocumentStatus.READY
             doc.error_message = None
             self.store.save_document(doc)
+            # The corpus changed, so cached answers may be stale. Duplicate
+            # uploads return earlier and never reach this bump.
+            global_query_cache.bump_corpus_version(workspace_id)
             return doc, True
 
         except Exception as exc:

@@ -1,7 +1,7 @@
 # HamiKnowledge
 
 [![CI Quality Gate](https://github.com/hami9/HamiKnowledge/actions/workflows/ci.yml/badge.svg)](https://github.com/hami9/HamiKnowledge/actions)
-[![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/hami9/HamiKnowledge/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-1.0.2-blue.svg)](https://github.com/hami9/HamiKnowledge/releases/tag/1.0.2)
 [![Python](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
 [![Citation Validity](https://img.shields.io/badge/citation%20validity-100%25-brightgreen.svg)]()
 [![Adversarial Benchmark](https://img.shields.io/badge/adversarial-40%2F40%20(100%25)-brightgreen.svg)]()
