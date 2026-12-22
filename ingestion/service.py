@@ -39,6 +39,53 @@ class ScannedDocumentError(IngestionError):
     """Raised when document contains no extractable text stream."""
 
 
+def _validate_content_type(content_type: str) -> str:
+    """Return the normalized base content type, or raise if unsupported.
+
+    Parameters such as "; charset=utf-8" are accepted and dropped, but a
+    declared charset other than UTF-8 is rejected, since only UTF-8 text
+    is ingested.
+    """
+    parts = [part.strip() for part in content_type.split(";")]
+    base_type = parts[0].lower()
+    if base_type not in SUPPORTED_CONTENT_TYPES:
+        supported = ", ".join(sorted(SUPPORTED_CONTENT_TYPES))
+        raise FileValidationError(
+            f"Unsupported content type '{content_type}'. Supported types: {supported}"
+        )
+    for parameter in parts[1:]:
+        name, _, value = parameter.partition("=")
+        if name.strip().lower() == "charset":
+            charset = value.strip().strip('"').lower()
+            if charset not in {"utf-8", "utf8"}:
+                raise FileValidationError(
+                    f"Unsupported charset '{charset}'. Only UTF-8 text is supported"
+                )
+    return base_type
+
+
+def _decode_utf8_text(content_bytes: bytes) -> str:
+    """Decode strict UTF-8 text, rejecting binary content.
+
+    There is no latin-1 fallback: bytes that are not valid UTF-8, or that
+    contain NUL bytes, are binary files (PDF, image, executable, ...) and
+    must not become garbage documents.
+    """
+    if b"\x00" in content_bytes:
+        raise FileValidationError(
+            "File contains NUL bytes and looks like a binary file. "
+            "Only UTF-8 Markdown or plain text is supported"
+        )
+    try:
+        return content_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise FileValidationError(
+            "File is not valid UTF-8 text. "
+            "Only UTF-8 Markdown or plain text is supported; "
+            "scanned documents and OCR are out of scope for v1."
+        ) from exc
+
+
 class IngestionService:
     """Orchestrates document ingestion with state tracking and deduplication."""
 
@@ -75,6 +122,7 @@ class IngestionService:
             )
         if len(content_bytes) == 0:
             raise FileValidationError("Uploaded file is empty (0 bytes)")
+        content_type = _validate_content_type(content_type)
 
         # Compute stable content hash
         content_hash = hashlib.sha256(content_bytes).hexdigest()
@@ -104,17 +152,7 @@ class IngestionService:
             doc.status = DocumentStatus.PARSING
             self.store.save_document(doc)
 
-            try:
-                raw_text = content_bytes.decode("utf-8")
-            except UnicodeDecodeError:
-                # Try UTF-8 with replacement or check if binary/scanned
-                try:
-                    raw_text = content_bytes.decode("latin-1")
-                except Exception as exc:
-                    raise ScannedDocumentError(
-                        "File does not contain a decodable text stream. "
-                        "Scanned documents and OCR are out of scope for v1."
-                    ) from exc
+            raw_text = _decode_utf8_text(content_bytes)
 
             if not raw_text.strip():
                 raise ScannedDocumentError(
@@ -206,14 +244,9 @@ class IngestionService:
 
         new_hash = hashlib.sha256(new_content_bytes).hexdigest()
 
-        # Stage 1: Parsing
-        try:
-            raw_text = new_content_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            try:
-                raw_text = new_content_bytes.decode("latin-1")
-            except Exception as exc:
-                raise ScannedDocumentError("Cannot decode text stream during reindex") from exc
+        # Stage 1: Parsing (strict UTF-8, same as ingestion; on failure the
+        # previous version stays active because nothing is replaced yet)
+        raw_text = _decode_utf8_text(new_content_bytes)
 
         if not raw_text.strip():
             raise ScannedDocumentError("Extracted document text is empty during reindex")

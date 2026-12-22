@@ -13,7 +13,7 @@ from apps.api.routers import agent, budget, documents, query, search, workspaces
 def create_app() -> FastAPI:
     app = FastAPI(
         title="HamiKnowledge API",
-        version="1.0.2",
+        version="1.0.3",
         description="RAG workspace demo with cited answers",
     )
 
