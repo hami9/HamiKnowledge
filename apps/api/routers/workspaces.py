@@ -21,20 +21,18 @@ def create_workspace(
     payload: WorkspaceCreate,
     store: StoreDep,
 ) -> WorkspaceResponse:
-    # Check slug uniqueness
-    for ws in store.workspaces.values():
-        if ws.slug == payload.slug:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Workspace with slug '{payload.slug}' already exists",
-            )
-
     ws = Workspace(
         name=payload.name,
         slug=payload.slug,
         metadata=payload.metadata,
     )
-    saved = store.create_workspace(ws)
+    # Slug check and insert are one atomic step in the store.
+    saved = store.create_workspace_if_slug_free(ws)
+    if saved is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Workspace with slug '{payload.slug}' already exists",
+        )
     return WorkspaceResponse(
         workspace_id=saved.workspace_id,
         name=saved.name,
@@ -76,5 +74,5 @@ def list_workspaces(
             created_at=ws.created_at,
             metadata=ws.metadata,
         )
-        for ws in sorted(store.workspaces.values(), key=lambda w: w.created_at)
+        for ws in store.list_workspaces()
     ]

@@ -1,6 +1,6 @@
 {
   "name": "hamiknowledge-web",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "Multi-user RAG knowledge dashboard with cited answers, operating visibility, and RTL support",
   "scripts": {

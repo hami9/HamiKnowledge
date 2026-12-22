@@ -127,6 +127,32 @@ class IngestionService:
         # Compute stable content hash
         content_hash = hashlib.sha256(content_bytes).hexdigest()
 
+        # Identical uploads in one workspace run one at a time, so the
+        # deduplication check below cannot race a second identical upload.
+        # Different content still ingests in parallel.
+        with self.store.ingest_lock(workspace_id, content_hash):
+            return self._ingest_document_locked(
+                workspace_id=workspace_id,
+                filename=filename,
+                content_bytes=content_bytes,
+                content_type=content_type,
+                uploader_id=uploader_id,
+                source_version=source_version,
+                language=language,
+                content_hash=content_hash,
+            )
+
+    def _ingest_document_locked(
+        self,
+        workspace_id: UUID,
+        filename: str,
+        content_bytes: bytes,
+        content_type: str,
+        uploader_id: UUID | None,
+        source_version: str,
+        language: str,
+        content_hash: str,
+    ) -> tuple[Document, bool]:
         # 2. Idempotency check: reuse ready document with identical content hash in this workspace
         existing_doc = self.store.find_document_by_hash(workspace_id, content_hash)
         if existing_doc is not None and existing_doc.status == DocumentStatus.READY:
@@ -229,6 +255,25 @@ class IngestionService:
         A new index version activates only after every required stage succeeds;
         the previous valid version stays usable through any failed reindex attempt.
         """
+        # One reindex or delete at a time for this document, so a delete
+        # cannot land halfway through and then be overwritten.
+        with self.store.document_lock(workspace_id, document_id):
+            return self._reindex_document_locked(
+                workspace_id=workspace_id,
+                document_id=document_id,
+                new_content_bytes=new_content_bytes,
+                source_version=source_version,
+                language=language,
+            )
+
+    def _reindex_document_locked(
+        self,
+        workspace_id: UUID,
+        document_id: UUID,
+        new_content_bytes: bytes,
+        source_version: str,
+        language: str,
+    ) -> Document:
         existing_doc = self.store.get_document(workspace_id, document_id)
         if not existing_doc:
             raise FileValidationError(
