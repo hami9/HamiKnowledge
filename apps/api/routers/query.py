@@ -65,7 +65,7 @@ def ask_question(
     cache_key = CacheKey.create(
         workspace_id=workspace_id,
         permission_version=global_query_cache.get_permission_version(workspace_id),
-        corpus_version="v1",
+        corpus_version=global_query_cache.get_corpus_version(workspace_id),
         model="deterministic_adapter",
         retrieval_settings={
             "variant": payload.variant,
