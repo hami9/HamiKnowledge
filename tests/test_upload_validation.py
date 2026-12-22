@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import io
 import uuid
+from typing import Any
 
 from fastapi.testclient import TestClient
-from httpx import Response
 
 from apps.api.deps import get_ingestion_service, get_store
 from apps.api.main import create_app
@@ -60,8 +60,8 @@ def _upload(
     filename: str,
     content: bytes,
     content_type: str,
-) -> Response:
-    response: Response = client.post(
+) -> Any:
+    response = client.post(
         f"/v1/workspaces/{workspace_id}/documents/upload",
         files={"file": (filename, io.BytesIO(content), content_type)},
     )
